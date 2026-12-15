@@ -2,13 +2,15 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-08756d.svg)](LICENSE)
 
-**How much material can a turning process remove while keeping predicted surface roughness below a target?** This Python study connects an interpretable roughness model to a two-objective search. An offline dashboard lets you inspect the trade-off, select a candidate and export the front.
+**[Open the interactive dashboard](https://m-a-karbasian.github.io/turning-lab/)** · Runs in your browser without installation.
+
+**How much material can a turning process remove while keeping predicted surface roughness below a target?** This Python study connects an interpretable roughness model to a two-objective search. The interactive dashboard lets you inspect the trade-off, select a candidate and export the front.
 
 ![Turning Lab interactive dashboard with roughness response and Pareto trade-off](dashboard/preview.png)
 
 ## Try the demo
 
-Open [index.html](index.html) locally after downloading the repository. No server or Python installation is required for the saved dashboard. A GitHub file preview displays source code. For a hosted demo, serve the repository root as a static site.
+[Launch Turning Lab on GitHub Pages](https://m-a-karbasian.github.io/turning-lab/) or download the repository and open [index.html](index.html) locally for offline use.
 
 1. Change the feed and compare the geometric estimate with the fitted prediction.
 2. Set a mean Ra limit of **1.60 µm** and press **Find & load**. The saved run returns **129.60 cm³/min** among rounded candidates.
