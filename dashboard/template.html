@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Turning Lab · CNC response explorer</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f4f6;color:#122d3b;font:14px 'Segoe UI',Arial,sans-serif;font-variant-numeric:tabular-nums}
+header{background:#102a37;color:white}header>div,main{max-width:1250px;margin:auto;padding:0 32px}
+header>div,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header>div{height:70px}.brand{display:flex;align-items:center;gap:12px;font-size:21px;letter-spacing:-.6px;font-weight:650}
+.logo{width:30px;height:30px;border:4px solid #58dfc8;border-radius:50%;box-shadow:inset 0 0 0 4px #102a37,inset 0 0 0 7px #58dfc8;transform:skew(-14deg)}
+.tag,small,h3{font:600 11px Consolas,monospace;text-transform:uppercase;letter-spacing:1.3px;color:#56707c}.tag{color:#8ce1d4}
+main{padding-bottom:34px}h1{font-size:32px;letter-spacing:-1.25px;margin:0 0 5px}h2{font-size:18px;margin:0;letter-spacing:-.42px}p{margin:6px 0 0;line-height:1.55;color:#526976}
+.intro{margin:28px 0 23px}button,a{cursor:pointer;font:600 13px 'Segoe UI',sans-serif;color:#08756d;background:white;border:1px solid #b9d4d3;padding:9px 15px;border-radius:7px;text-decoration:none}
+button:hover,a:hover{background:#def5f1}.grid{display:grid;grid-template-columns:300px minmax(0,1fr);gap:18px}.stack{display:grid;gap:18px;min-width:0}
+article,aside{background:white;border:1px solid #dce4e8;border-radius:12px;padding:22px;min-width:0}
+.controls{display:grid;align-content:space-between;gap:22px}.field label{font-weight:600}output{color:#007c73;font:bold 16px Consolas,monospace}
+input{accent-color:#007e75;width:100%;margin:14px 0 3px;cursor:pointer}.units{font-size:12px;color:#607682}.minor{font-size:12px;line-height:1.55}
+.kpis{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}.kpis article:first-child{background:#103c48;color:white;border-color:#103c48}.kpis article:first-child small,.kpis article:first-child p{color:#abdcd8}
+strong{display:block;font-size:32px;font-weight:600;letter-spacing:-1px;margin-top:10px}strong span{font-size:15px;letter-spacing:0;font-weight:400}
+.plots,.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}.plots article{padding:18px}.plots svg{display:block;width:100%;margin:7px auto;max-height:285px}
+svg text{font:12px 'Segoe UI',sans-serif;fill:#496472}.legend{display:inline-block;width:9px;height:9px;background:#e7612c;border-radius:50%;margin-right:5px}
+.pair{margin-top:18px}table{border-collapse:collapse;width:100%;text-align:right;font-size:13px;margin:14px 0}td,th{padding:9px 6px;border-bottom:1px solid #e5ebee}th{color:#637782;font-size:12px}td:first-child,th:first-child{text-align:left}tr.live{background:#e4f6f2;color:#006b63;font-weight:600}
+.bar{height:7px;margin:7px 0 14px;background:#edf1f3;border-radius:4px}.bar div{height:100%;background:#05877c;border-radius:4px}footer{margin:18px 0;color:#62757f;font-size:12px}
+@media(max-width:980px){.grid{grid-template-columns:1fr}.controls{grid-template-columns:1fr 1fr}.controls>.row,.controls>p{grid-column:1/-1}}
+@media(max-width:720px){header>div,main{padding:0 13px}.pair,.plots,.kpis{grid-template-columns:1fr}.controls{grid-template-columns:1fr}.intro{align-items:flex-start;flex-direction:column}h1{font-size:25px}.tag{font-size:9px}.kpis article{padding:15px}.pair article{padding:13px}td,th{padding:8px 3px;font-size:11px}strong{font-size:27px}}
+</style></head>
+<body><header><div><div class="brand"><div class="logo"></div>Turning Lab</div><div class="tag">CNC turning &nbsp; / &nbsp; 01</div></div></header>
+<main><div class="row intro"><div><h1>Surface finish &amp; productivity</h1><p>Explore a synthetic turning process with a physics-informed regression model.</p></div><button id="download">Export Pareto CSV ↓</button></div>
+<div class="grid"><aside class="controls" id="controls"><div class="row"><h2>Cutting conditions</h2><button id="reset">Reset</button></div></aside>
+<div class="stack"><div class="kpis">
+<article><small>Predicted Ra</small><strong id="ra"></strong><p class="minor" id="band"></p></article>
+<article><small>Removal rate</small><strong id="rate"></strong><p class="minor">Estimated volume per minute</p></article>
+<article><small>Geometric Ra</small><strong id="geo"></strong><p class="minor">Ideal feed marks only</p></article></div>
+<div class="plots"><article><h2>Roughness response</h2><p class="minor">Feed × speed at current depth and radius</p><svg id="surface" viewBox="0 0 380 270" role="img" aria-label="Three-dimensional surface plot"></svg><div class="minor"><i class="legend"></i>Current setting · Darker means rougher</div></article>
+<article><h2>Finish vs. throughput</h2><p class="minor">NSGA-II · Select a point to load its settings</p><svg id="pareto" viewBox="0 0 380 270" aria-label="Pareto plot"></svg><div class="minor"><i class="legend"></i>Current setting · Teal is the estimated front</div></article></div></div></div>
+<article style="margin-top:18px"><div class="row" style="flex-wrap:wrap"><div><h2>Find the highest removal rate under a roughness limit</h2><p class="minor" id="advice" aria-live="polite">Uses predicted means on the sampled front. Loaded settings round to slider increments.</p></div><div class="row"><label for="limit">Max Ra (µm)</label><input id="limit" type="number" min="0.01" step=".01" value="1.60" style="width:72px;padding:8px;margin:0"><button id="choose">Find &amp; load</button></div></div></article>
+<div class="pair"><article><h2>Model comparison</h2><p class="minor">Synthetic holdout · 180 rows · Errors in µm</p><div id="models"></div><p class="minor" id="coverage"></p></article>
+<article><div class="row"><h2>What drives the prediction?</h2><button id="toggle">Sensitivity</button></div><p id="description" class="minor"></p><div style="margin-top:22px" id="bars"></div>
+<h2>Grey iron experiment</h2><p class="minor">Separate three-input study · 18 published means · Nine grouped folds</p><div id="iron"></div><p class="minor">El Rayes et al. (2023), Table 9. This check does not validate the four-input simulator.</p></article></div>
+<footer>Research demo only. Synthetic estimates exclude tool wear, chatter, force and machine limits. Do not use as machine instructions.</footer></main>
+<script>
+const D=__RESULTS__, $=id=>document.getElementById(id);
+const fields=[['Cutting speed','m/min',60,300,1,165],['Feed','mm/rev',.05,.3,.001,.155],['Depth of cut','mm',.2,2,.01,1.15],['Nose radius','mm',.4,1.2,.01,.8]];
+fields.forEach(([label,unit,min,max,step,start],i)=>{
+ $('controls').insertAdjacentHTML('beforeend','<div class="field"><div class="row"><label for="x'+i+'">'+label+'</label><output id="o'+i+'"></output></div><input type="range" id="x'+i+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+start+'"><div class="row units"><span>'+min+'</span><span>'+unit+'</span><span>'+max+'</span></div></div>');
+ $('x'+i).oninput=update;
+});
+$('controls').insertAdjacentHTML('beforeend','<p class="minor">Intervals target 90% marginal coverage on new draws from the same simulation.</p>');
+function predict([v,f,a,r]){
+ let g=1000*f*f/(32*r),s=(v-180)/120;
+ return [1,g,g*s,g*s*s,g*s*s*s,a,a*a,a*s].reduce((acc,val,i)=>acc+val*D.weights[i],0);
+}
+function txt(x,y,t){return '<text x="'+x+'" y="'+y+'" text-anchor="middle">'+t+'</text>'}
+function line(x,y,u,v){return '<path d="M'+x+' '+y+' L'+u+' '+v+'" stroke="#cfdfe2" fill="none"/>'}
+function dot(x,y){return '<circle cx="'+x+'" cy="'+y+'" r="6" fill="#e7612c" stroke="white" stroke-width="2" pointer-events="none"/>'}
+function surface([v,f,a,r]){
+ const zmax=1.05*predict([60,.3,a,r]);
+ function point(i,j){
+  const z=predict([60+240*j,.05+.25*i,a,r])/zmax;
+  return [144+200*i-111*j,105+67*i+73*j-z*131,z];
+ }
+ let html='';
+ for(let k=0;k<=4;k++){
+  let y=178-k*131/4;
+  html+=txt(15,y+3,(zmax*k/4).toFixed(1))+line(33,y,144,y-73)+line(144,y-73,344,y-6);
+ }
+ for(let j=0;j<18;j++)for(let i=0;i<22;i++){
+  let quad=[[i,j],[i+1,j],[i+1,j+1],[i,j+1]].map(([u,w])=>point(u/22,w/18));
+  let color='hsl(177 56% '+(82-quad[0][2]*63)+'%)';
+  html+='<polygon points="'+quad.map(p=>p.slice(0,2).join(',')).join(' ')+'" fill="'+color+'" stroke="#217d7b" stroke-width=".48"/>';
+ }
+ const [x,y]=point((f-.05)/.25,(v-60)/240);
+ $('surface').innerHTML=html+txt(58,24,'Ra (µm)')+txt(104,230,'Feed →')+txt(307,225,'Speed ↙')+txt(38,201,'0.05')+txt(217,260,'0.30')+txt(349,196,'60')+txt(259,245,'300')+dot(x,y);
+}
+function pareto(rate,ra){
+ let ymax=Math.max(3,Math.ceil(ra*1.1)),X=v=>45+310*v/180,Y=z=>226-196*z/ymax, html='';
+ for(let i=0;i<=4;i++){
+  let y=Y(ymax*i/4);
+  html+=line(45,y,355,y)+txt(23,y+4,(ymax*i/4).toFixed(2))+txt(X(i*45),244,i*45);
+ }
+ html+=txt(55,16,'Ra (µm)')+txt(200,265,'Removal rate (cm³/min)');
+ D.front.forEach((p,i)=>{html+='<circle style="cursor:pointer" fill="#068679" cx="'+X(p[5])+'" cy="'+Y(p[4])+'" r="3.6" data-i="'+i+'"><title>'+p[4].toFixed(3)+' µm · '+p[5].toFixed(1)+' cm³/min</title></circle>'});
+ $('pareto').innerHTML=html+dot(X(rate),Y(ra));
+}
+function update(){
+ let x=fields.map((f,i)=>+$('x'+i).value);
+ x.forEach((v,i)=>$('o'+i).value=v.toFixed([0,3,2,2][i]));
+ let [v,f,a,r]=x,ra=predict(x),rate=v*f*a;
+ $('ra').innerHTML=ra.toFixed(3)+' <span>µm</span>';
+ $('rate').innerHTML=rate.toFixed(2)+' <span>cm³/min</span>';
+ $('geo').innerHTML=(1000*f*f/(32*r)).toFixed(3)+' <span>µm</span>';
+ $('band').textContent='90% interval  '+Math.max(0,ra-D.interval).toFixed(3)+' – '+(ra+D.interval).toFixed(3)+' µm';
+ surface(x);pareto(rate,ra);
+}
+function load(x){fields.forEach((f,i)=>$('x'+i).value=x[i]);update()}
+$('pareto').onclick=e=>{if(e.target.dataset.i!==undefined)load(D.front[e.target.dataset.i])};
+$('choose').onclick=()=>{
+ const limit=+$('limit').value;
+ const points=D.front.map(p=>p.slice(0,4).map((v,i)=>+v.toFixed([0,3,2,2][i]))).filter(p=>predict(p)<=limit);
+ const rate=p=>p[0]*p[1]*p[2];
+ points.sort((a,b)=>rate(b)-rate(a));
+ if(!points.length){$('advice').textContent='No sampled point meets this limit. Try a higher value.';return}
+ load(points[0]);$('advice').textContent='Best rounded candidate for '+limit.toFixed(3)+' µm: '+rate(points[0]).toFixed(2)+' cm³/min. Limits apply to predictions only.';
+};
+$('reset').onclick=()=>load(fields.map(f=>f[5]));
+function table(data){
+ return '<table><tr><th>Estimator</th><th>R²</th><th>RMSE</th><th>MAE</th></tr>'+Object.entries(data).sort((a,b)=>a[1].rmse-b[1].rmse).map(([n,v])=>'<tr class="'+(n==='Hybrid'?'live':'')+'"><td>'+n+'</td>'+[v.r2,v.rmse,v.mae].map(z=>'<td>'+z.toFixed(4)+'</td>').join('')+'</tr>').join('')+'</table>';
+}
+$('models').innerHTML=table(D.test);$('iron').innerHTML=table(D.iron);
+$('coverage').textContent='Observed hybrid interval coverage: '+(D.coverage*100).toFixed(1)+'% on the holdout.';
+let sensitivity=false;
+function bars(){
+ let arr=sensitivity?D.sensitivity:D.importance;
+ $('description').textContent=sensitivity?'Mean absolute local change for 1% of each input range (µm)':'Mean absolute SHAP value on the test set (µm)';
+ $('toggle').textContent=sensitivity?'SHAP values':'Sensitivity';
+ $('bars').innerHTML=arr.map((v,i)=>[v,fields[i][0]]).sort((a,b)=>b[0]-a[0]).map(([v,k])=>'<div class="row">'+k+'<b>'+v.toFixed(4)+'</b></div><div class="bar"><div style="width:'+100*v/Math.max(...arr)+'%"></div></div>').join('');
+}
+$('toggle').onclick=()=>{sensitivity=!sensitivity;bars()};
+$('download').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([['speed_m_min,feed_mm_rev,depth_mm,radius_mm,ra_um,mrr_cm3_min',...D.front.map(x=>x.join(','))].join('\n')],{type:'text/csv'}));a.download='pareto.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+update();bars();
+</script></body></html>
